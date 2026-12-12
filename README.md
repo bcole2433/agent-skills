@@ -101,7 +101,7 @@ Every skill folder has a `CONFIG.md`. It holds the constants a skill needs: repo
 | Skill | The main things to fill in |
 |---|---|
 | `claude-daily-sync` | Repo path, session exclude regex, project filters |
-| `nightly-sync` | Docs sources (id, kind, destination), chat channels, DMs, wiki folders, linking rules |
+| `nightly-sync` | Docs sources (id, kind, destination), known chat channels, bot feeds, ignored and sensitive channels, DM capture rules, wiki folders, linking rules |
 | `tend-vault` | Layout paths, staleness and size thresholds, required page sections |
 | `weekly-retro` | Layout paths, week definition, reader role, back-link minimum |
 | `whats-new-weekly` | Repo list (JSON block), publish target, voice rules and banned words, analytics settings, models |
