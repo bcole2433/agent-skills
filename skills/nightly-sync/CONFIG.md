@@ -22,22 +22,35 @@ One row per page or database. `Kind` decides how change is detected, so set it c
 
 ## Chat sources
 
-Channel names are resolved to ids at run time. List ids only if name search is unreliable in your workspace.
+Coverage comes from discovery: every conversation the user is a member of that had messages in the sync window. These lists only shape it. Leave a list empty if it does not apply.
 
-| Name | Tool | Channel name | Channel id (optional) | Notes |
-|---|---|---|---|---|
-| `<engineering>` | slack | `engineering` | `<C0123456789>` | |
-| `<product>` | slack | `product` | | |
+### Known channels (`CHAT_KNOWN_CHANNELS`)
 
-### Direct messages
+Context for attribution and the fallback read when discovery fails.
 
-| Person | User id (optional) | Notes |
-|---|---|---|
-| `<Name>` | `<U0123456789>` | Work-relevant content only |
+| Name | Tool | Channel id | Why |
+|---|---|---|---|
+| `<engineering>` | slack | `<C0123456789>` | `<team coordination>` |
 
-### Channels to skip
+### Bot feeds (`CHAT_BOT_FEEDS`)
 
-List bot-only or low-signal channels so the scan ignores them: `<alerts>, <deploys>`
+Excluded from discovery and read by id every run. Extract only what the notes say.
+
+| Name | Tool | Channel id | Extract |
+|---|---|---|---|
+| `<deployments>` | slack | `<C0123456789>` | `<new deploys and build numbers>` |
+
+### Ignore (`CHAT_IGNORE`)
+
+Never read. Use it for channels that would loop the repo's own output back in, such as a channel where your agents post briefs built from this repo: `<agent-briefs C0123456789>`
+
+### Sensitive (`CHAT_SENSITIVE`)
+
+Excluded in the discovery query so their text never enters a run: `<management>, <finance>, <hiring>`
+
+### DM capture rules
+
+Applied to every DM, group DM, and unclassified private or shared channel: work decisions, action items, commitments, blockers and links only. Never capture compensation, hiring, performance, personal, medical, legal or credentials, or anything marked confidential.
 
 ## People registry
 

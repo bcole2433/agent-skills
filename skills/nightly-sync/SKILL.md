@@ -44,12 +44,19 @@ Every constant lives in `CONFIG.md` beside this file: repo path, docs sources wi
 3. **Detect change cheaply, per source kind.**
    - **Page or document:** compare its `last_edited_time` to the last sync.
    - **Database or collection: never trust the container's own timestamp.** It tracks edits to the schema and name, not to rows. One run reported "unchanged" five nights straight while 13 rows changed underneath. Query the rows sorted by last edited descending and compare the newest row to the last sync.
-   - **Chat channel:** read history with `oldest` set to the last sync time.
+   - **Chat:** discover what changed by search, not from a list (step 6).
 4. **Compute timestamps with a script, never by hand.** A hand-converted epoch was a full year off and silently returned a year of history. Run `date -j -u -f "%Y-%m-%d" "YYYY-MM-DD" +%s` on macOS or `date -u -d YYYY-MM-DD +%s` on Linux, and sanity-check that the result is in the current year's range.
 5. **In shell loops, never name a variable `path`.** In zsh `path` is tied to `PATH`. Assigning to it mid-loop breaks command lookup for the rest of the loop with `command not found` and empty output. Use `api_path`, `src_path`, or similar.
-6. **Chat DMs and group chats:** resolve a person to a user id first and pass it as the channel id. Prefer channels known to carry work content and skip bot-only channels on the first pass.
+6. **Chat discovery: cover every conversation the user is in that had messages in the window.** A fixed channel list misses new channels, quiet channels that wake up, and most DMs. Discover them with the chat tool's search instead (Slack example: `slack_search_public_and_private`):
+   - **Pass the window start as a timestamp parameter** (Slack: `after=<epoch>`), never as an `after:YYYY-MM-DD` query modifier. In Slack that modifier excludes the named day, so everything sent after the previous evening's run is never seen.
+   - **Never find conversations by paging one search with its cursor.** Slack search stops at about 100 results and then reports the end, so on a busy day the cursor silently ends hours short of the window start. Repeat the search instead, each time adding an exclusion for every conversation already found (Slack: `-in:<#ID>`, which works for channel, DM and group DM ids), until a call returns zero results. Each call only has to surface conversations not yet seen.
+   - Run one loop for channels (Slack: `channel_types="public_channel,private_channel"`, `only_my_channels=true`) and one for DMs and group DMs (`channel_types="im,mpim"`). Set `include_bots=true` so form and digest posts in human channels are kept.
+   - **Exclude in the query, never filter afterwards:** every channel under `CHAT_SENSITIVE`, `CHAT_IGNORE` and `CHAT_BOT_FEEDS` starts in the exclusion list, so sensitive text never enters the run. Bot feeds are then read by id with their extraction notes.
+   - Record each conversation's id, name or participant first names, and kind. Take the kind from the result label, not the id prefix, because group DM ids can look like channel ids.
+   - A conversation not in `CHAT_KNOWN_CHANNELS` is still captured. A private or externally shared one uses the DM capture rules until a human classifies it, and the report lists it under New chat channels.
+   - **Fallback:** if discovery fails, read every `CHAT_KNOWN_CHANNELS` row by id, and mark the chat row in `SYNC-STATE.md` partial with its last sync left unchanged so the next run covers the window again.
 7. **The recorded last-sync date understates the prior run's real coverage.** A run dated the 21st that executed in the evening covered that evening, but the next `oldest` is anchored to midnight. Before drafting the raw file, grep the immediately prior raw file for a short distinctive substring of each fetched message (name plus a few words) and drop what is already there. State the overlap in the new raw file, for example "4 of 5 channels duplicated the prior sync, only the following is new".
-8. If nothing changed anywhere, write a minimal `pending/DATE-nightly.md` ("No changes detected"), update the `SYNC-STATE.md` timestamps, commit, and stop.
+8. If nothing changed anywhere (no doc changes, chat discovery found no conversations, no bot feed posted), write a minimal `pending/DATE-nightly.md` ("No changes detected"), update the `SYNC-STATE.md` timestamps, commit, and stop.
 
 ## Phase 2: Fetch changed sources only
 
@@ -69,7 +76,9 @@ tags: [source, <tool>, <domain>, <initiative>]
 ---
 ```
 
-**Chat export format:** one file per day covering all channels and DMs, with a `## #channel` heading per channel and `**[HH:MM] Person:** text` lines, thread replies quoted beneath.
+**Chat reads.** For each discovered conversation, read history with `oldest` set to the window start and follow the cursor to the window start. History reads return top-level messages only, so also search each channel for thread activity in the window (Slack: `in:<#ID> is:thread` with `after=<epoch>`) and read those threads, including threads whose parent is older than the window. When there are many conversations, hand batches to fresh subagents in parallel (one per busy conversation, otherwise several per agent), each returning only finished raw-file sections with overlap removed, so raw history never fills the main context.
+
+**Chat export format:** one file per day covering all channels and DMs, with a `## #channel` heading per channel and `**[HH:MM] Person:** text` lines, thread replies quoted beneath. DMs are paraphrased, never transcribed.
 
 **Capture from chat and docs:** decisions (including informal ones like "let's go with X"), action items and owners, status of active projects, links to specs and designs, open questions and whether they were answered.
 
@@ -119,7 +128,7 @@ ntn pages get <page_id>   # page as Markdown
    ---
    ```
 
-   Sections: Summary (2 to 3 sentences), Decisions Needed (top 3 open ledger entries by stakes, each with age in days), Changes (path, what, why, source), New Pages, Lessons Added or Updated, Contradictions, Status Changes, Action Items, Stale Content, Recommendations. Write every page named as a `[[WikiLink]]`.
+   Sections: Summary (2 to 3 sentences), Decisions Needed (top 3 open ledger entries by stakes, each with age in days), Changes (path, what, why, source), New Pages, Lessons Added or Updated, Contradictions, Status Changes, Action Items, Stale Content, New chat channels (each discovered channel not in `CHAT_KNOWN_CHANNELS`, with id, message count and a suggested list to move it to), Recommendations. Write every page named as a `[[WikiLink]]`.
 5. Commit only this pipeline's paths, never `git add -A`. Message: `[nightly-sync] YYYY-MM-DD: X doc sources, Y chat sources, W pages created, V updated`.
 
 ## Phase 5: Push
